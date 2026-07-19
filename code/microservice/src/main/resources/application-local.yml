@@ -1,0 +1,10 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/microservice
+    username: microservice
+    password: microservice
+common:
+  security:
+    # Local mock IdP started by etc/local/docker-compose.yml (navikt/mock-oauth2-server). Mint a
+    # token by hand at http://localhost:8090/default/debugger to curl this service locally.
+    jwk-set-uri: http://localhost:8090/default/jwks

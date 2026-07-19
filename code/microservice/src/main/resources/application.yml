@@ -1,0 +1,32 @@
+spring:
+  application:
+    name: microservice
+  jpa:
+    hibernate:
+      ddl-auto: validate
+common:
+  security:
+    # Default: this service verifies bearer tokens itself against jwk-set-uri (see
+    # SecurityContextProperties in common-library). jwk-set-uri is environment-specific - set via
+    # COMMON_SECURITY_JWK_SET_URI (application-local.yml / etc/local/docker-compose.yml for local
+    # dev, etc/cloud/*/microservice for deployed environments).
+    verification-mode: jwks
+    # To switch to trusting an upstream gateway/IdP that already verified the token instead (no
+    # local signature check, no jwk-set-uri needed), use:
+    # verification-mode: gateway
+logging:
+  file:
+    name: logs/microservice.log
+management:
+  tracing:
+    sampling:
+      probability: 1.0
+  endpoints:
+    web:
+      exposure:
+        include: health, info, metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: when-authorized

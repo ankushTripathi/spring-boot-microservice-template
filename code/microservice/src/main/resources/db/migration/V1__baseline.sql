@@ -1,0 +1,3 @@
+-- Baseline migration: establishes Flyway's schema history for this database.
+-- No schema objects owned by application code exist yet; the first real resource's
+-- migration should be added as V2__create_<table>_table.sql.

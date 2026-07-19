@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: microservice-dev
+resources:
+  - ../../../kubernetes-config/base/microservice
+patches:
+  - path: replica-patch.yaml
+configMapGenerator:
+  - name: microservice-config
+    literals:
+      - SPRING_PROFILES_ACTIVE=dev
+      # Real IdP's JWKS endpoint for this environment - required (common.security.verification-mode
+      # defaults to jwks). No default value here since it's genuinely environment-specific.
+      # - COMMON_SECURITY_JWK_SET_URI=https://your-idp.example.com/.well-known/jwks.json
+# microservice-secrets is created out-of-band (Vault/sealed-secrets/CI), not committed here.

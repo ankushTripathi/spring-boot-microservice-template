@@ -1,0 +1,132 @@
+# Detekt configuration for this repo.
+#
+# buildUponDefaultConfig = true is set in buildSrc/*-conventions.gradle.kts, so this
+# file only needs to list rules that should differ from detekt's built-in defaults
+# (either turned on, turned off, or re-thresholded). Anything not mentioned here still
+# runs with detekt's default settings.
+#
+# Formatting / import-ordering is handled by the ktlint gradle plugin (`ktlintCheck`,
+# `ktlintFormat`), not by detekt's own `formatting` rule set: that rule set wraps an old
+# ktlint version, is frozen upstream, and is being removed entirely in detekt 2.0.
+#
+# Copyright/license header enforcement is NOT covered here - neither detekt nor ktlint
+# check that natively. Revisit with e.g. the Spotless `licenseHeader` task if/when needed.
+
+build:
+  maxIssues: 0
+  excludeCorrectable: false
+
+config:
+  validation: true
+  warningsAsErrors: false
+
+console-reports:
+  active: true
+
+# --- KDoc on public classes -------------------------------------------------
+comments:
+  active: true
+  UndocumentedPublicClass:
+    active: true
+    excludes: ['**/test/**']
+    searchInNestedClass: true
+    searchInInnerClass: true
+    searchInInnerObject: true
+    searchInInnerInterface: true
+  # Function/property-level KDoc is left off by default - it gets noisy fast on small
+  # private helpers. Turn these on per-module if a team wants stricter public-API docs.
+  UndocumentedPublicFunction:
+    active: false
+  UndocumentedPublicProperty:
+    active: false
+
+# --- Keep methods/classes small and readable --------------------------------
+complexity:
+  active: true
+  LongMethod:
+    threshold: 40
+  LongParameterList:
+    functionThreshold: 6
+    constructorThreshold: 7
+  CyclomaticComplexMethod:
+    threshold: 15
+  NestedBlockDepth:
+    threshold: 4
+  TooManyFunctions:
+    thresholdInFiles: 20
+    thresholdInClasses: 20
+    thresholdInInterfaces: 20
+    thresholdInObjects: 20
+  LargeClass:
+    threshold: 300
+
+# --- Don't let exceptions get swallowed or thrown too generically -----------
+exceptions:
+  active: true
+  TooGenericExceptionCaught:
+    active: true
+  TooGenericExceptionThrown:
+    active: true
+  SwallowedException:
+    active: true
+  PrintStackTrace:
+    active: true
+  ThrowingExceptionsWithoutMessageOrCause:
+    active: true
+  InstanceOfCheckForException:
+    active: true
+  ExceptionRaisedInUnexpectedLocation:
+    active: true
+
+empty-blocks:
+  active: true
+  EmptyCatchBlock:
+    active: true
+    allowedExceptionNameRegex: '_|(ignore|expected).*'
+  EmptyFunctionBlock:
+    active: true
+
+naming:
+  active: true
+  ClassNaming:
+    active: true
+  FunctionNaming:
+    active: true
+    excludes: ['**/test/**']
+  VariableNaming:
+    active: true
+  MatchingDeclarationName:
+    active: true
+
+potential-bugs:
+  active: true
+  UnsafeCallOnNullableType:
+    active: true
+  EqualsWithHashCodeExist:
+    active: true
+  WrongEqualsTypeParameter:
+    active: true
+
+performance:
+  active: true
+  SpreadOperator:
+    active: true
+  ArrayPrimitive:
+    active: true
+
+style:
+  active: true
+  MagicNumber:
+    active: true
+    excludes: ['**/test/**']
+    ignoreNumbers: ['-1', '0', '1', '2']
+  MaxLineLength:
+    maxLineLength: 120
+    excludes: ['**/test/**']
+  WildcardImport:
+    active: true
+  ReturnCount:
+    max: 3
+    excludedFunctions: ['equals']
+  UnusedPrivateMember:
+    active: true

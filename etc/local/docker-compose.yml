@@ -1,0 +1,42 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: microservice
+      POSTGRES_USER: microservice
+      POSTGRES_PASSWORD: microservice
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  # Local stand-in IdP/JWKS endpoint for common.security.verification-mode: jwks (the default) -
+  # not something you'd run in a real environment, just enough to mint real, verifiable tokens
+  # locally. Mint one by hand at http://localhost:8090/default/debugger and curl the microservice
+  # with it, or POST http://localhost:8090/default/token for a scriptable flow.
+  mock-oauth2-server:
+    image: ghcr.io/navikt/mock-oauth2-server:5.0.2
+    environment:
+      # Image defaults to listening on 8080 internally - pin it to 8090 so the host mapping below
+      # and container-to-container URIs (COMMON_SECURITY_JWK_SET_URI) can agree on one port.
+      SERVER_PORT: "8090"
+    ports:
+      - "8090:8090"
+
+  microservice:
+    build:
+      context: ../../code/microservice
+    depends_on:
+      - postgres
+      - mock-oauth2-server
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/microservice
+      SPRING_DATASOURCE_USERNAME: microservice
+      SPRING_DATASOURCE_PASSWORD: microservice
+      COMMON_SECURITY_JWK_SET_URI: http://mock-oauth2-server:8090/default/jwks
+
+volumes:
+  postgres-data:
