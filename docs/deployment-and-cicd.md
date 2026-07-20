@@ -1,9 +1,9 @@
 # Deployment & CI/CD
 
 This template ships the *building blocks* for a Kubernetes deployment across `dev` / `uat` /
-`prod`, plus provider-agnostic scripts a CI pipeline can call into. It does **not** ship a working
-CI pipeline yet — there is no `.github/workflows/` (or equivalent) in this repo. That's a gap you
-need to close yourself; this guide tells you exactly what to add and where.
+`prod`, plus provider-agnostic scripts a CI pipeline can call into. `.github/workflows/ci.yml`
+wires those scripts into an actual GitHub Actions pipeline (lint → build → test → deploy-dev on
+`main`); `uat`/`prod` promotion is intentionally not automated yet — see [§6](#6-promoting-a-change-through-environments-dev--uat--prod).
 
 ## 1. How `etc/` is organized
 
@@ -38,16 +38,29 @@ etc/
 
 ## 2. CI/CD scripts
 
-Three scripts live in `etc/ci-cd/scripts/`, each a small `set -euo pipefail` wrapper:
+Four scripts live in `etc/ci-cd/scripts/`, each a small `set -euo pipefail` wrapper:
 
-**`build.sh`** — compiles without running tests:
+**`lint.sh`** — runs static analysis (ktlint + detekt) across every module, as its own step ahead
+of compilation so style/quality failures are reported before a build is even attempted:
 
 ```bash
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../../../code"
 
-./gradlew build -x test
+./gradlew ktlintCheck detekt
+```
+
+**`build.sh`** — compiles without running tests. `-x check` is deliberate: `check` (which pulls in
+`ktlintCheck`/`detekt`) is `lint.sh`'s job, not `build.sh`'s — running it here too would just
+re-execute the same tasks a second time:
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../../../code"
+
+./gradlew build -x test -x check
 ```
 
 **`test.sh`** — runs the test suite:
@@ -82,13 +95,14 @@ All three assume they're invoked from their own location inside the repo (they `
 `$0`), so they work the same whether a human runs them locally or a CI runner checks out the repo
 and executes them from the workspace root.
 
-### Wiring these into GitHub Actions (example — you need to add this)
+### Wiring these into GitHub Actions
 
-Nothing below exists in the repo today. This is an illustrative workflow you would create at
-**`.github/workflows/ci.yml`** (repo root, not under `etc/`) to actually get a pipeline:
+`.github/workflows/ci.yml` (repo root, not under `etc/`) runs on push to `main` and on pull
+requests. It's a thin list of steps calling into `etc/ci-cd/scripts/`, per the separation-of-concerns
+rule above — no Gradle/kubectl logic embedded directly in the YAML:
 
 ```yaml
-# .github/workflows/ci.yml  (EXAMPLE — this file does not exist yet, add it)
+# .github/workflows/ci.yml
 name: CI
 
 on:
@@ -105,6 +119,9 @@ jobs:
         with:
           java-version: "21"
           distribution: temurin
+          cache: gradle
+      - name: Lint (ktlint + detekt)
+        run: etc/ci-cd/scripts/lint.sh
       - name: Build
         run: etc/ci-cd/scripts/build.sh
       - name: Test
@@ -114,6 +131,7 @@ jobs:
     needs: build-test
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    environment: dev
     steps:
       - uses: actions/checkout@v4
       # ... configure kubectl credentials for the dev cluster here (e.g. via a
@@ -124,15 +142,16 @@ jobs:
 
 A few honest caveats:
 
-- **There is currently no committed CI trigger of any kind** — no `.github/workflows/`, no
-  `.gitlab-ci.yml`, nothing. `build.sh`/`test.sh`/`deploy.sh` are correct and runnable today from a
-  terminal, but nothing invokes them automatically on push/PR/merge until you add a trigger file.
-- The example above omits `kubectl` cluster authentication on purpose — that's cluster/cloud
+- **`deploy-dev`'s kubectl cluster authentication is still a `TODO` stub** — that's cluster/cloud
   specific (OIDC federation, a service-account kubeconfig secret, etc.) and out of scope for a
-  template; you must wire it up for wherever your clusters actually live.
-- Promoting to `uat`/`prod` would be additional jobs (or a manual `workflow_dispatch` /
-  environment-approval gate) calling `deploy.sh uat microservice` / `deploy.sh prod microservice` —
-  see [§6](#6-promoting-a-change-through-environments-dev--uat--prod) below.
+  template; you must wire it up for wherever your clusters actually live before this job can
+  deploy anything for real.
+- **`uat`/`prod` promotion is not wired up at all yet** — no additional job, no
+  `workflow_dispatch`, no environment-approval gate. Promoting to `uat`/`prod` would call
+  `deploy.sh uat microservice` / `deploy.sh prod microservice` from a separate, explicitly
+  triggered job — see [§6](#6-promoting-a-change-through-environments-dev--uat--prod) below. This
+  is deliberately not automatic: don't wire automatic prod deploys without an explicit decision to
+  do so.
 
 ## 3. Kubernetes base manifests
 

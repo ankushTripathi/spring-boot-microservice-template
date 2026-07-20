@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: "21"
+          distribution: temurin
+          cache: gradle
+      - name: Lint (ktlint + detekt)
+        run: etc/ci-cd/scripts/lint.sh
+      - name: Build
+        run: etc/ci-cd/scripts/build.sh
+      - name: Test
+        run: etc/ci-cd/scripts/test.sh
+
+  deploy-dev:
+    needs: build-test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - uses: actions/checkout@v4
+      # TODO: authenticate kubectl against the dev cluster before this step can deploy for real.
+      # This is cluster/cloud specific and deliberately not covered by this template - e.g. a
+      # cloud-provider auth action (azure/login, google-github-actions/auth,
+      # aws-actions/configure-aws-credentials) followed by writing/merging a kubeconfig, or a
+      # kubeconfig stored directly in this job's "dev" environment secrets.
+      # microservice-secrets must also already exist in the target namespace, provisioned
+      # out-of-band - see docs/deployment-and-cicd.md §3.
+      - name: Deploy to dev
+        run: etc/ci-cd/scripts/deploy.sh dev microservice
