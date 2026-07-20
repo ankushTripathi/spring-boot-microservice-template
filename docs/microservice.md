@@ -118,6 +118,11 @@ Key settings and why they're there:
 - **`management.endpoints.web.exposure.include: health, info, metrics`** + **health probes
   enabled** — actuator exposes just enough for orchestration (liveness/readiness probes) and
   basic ops visibility, not the full actuator surface.
+- **Actuator's access decision is explicit, not inherited.** `AuthorizationInterceptor`'s default
+  `permit-paths`/`authenticated-paths` (see `docs/common-library.md` §4) keep `/actuator/health`
+  and `/actuator/info` open for orchestrator probes, while `/actuator/metrics` requires a resolved
+  principal — regardless of whatever `common.security.authorization.default-policy` this service
+  chooses for its own endpoints.
 
 `application-local.yml` (the `local` Spring profile):
 
@@ -338,6 +343,12 @@ class OrderController(
   }
 }
 ```
+
+Every endpoint here inherits `common.security.authorization.default-policy` (`permit_all` by
+default - see `docs/common-library.md` §4). Lock down individual endpoints with
+`@RequireRoles`/`@Authenticated` as needed - `WidgetController.delete` in `microservice`'s test
+sources does this with `@RequireRoles("widget:admin")`, exercised end-to-end by
+`WidgetAuthorizationE2ETest`.
 
 `list` takes a plain Spring `Pageable` (bound from `?page=&size=&sort=` query params) and returns
 `PagedResponse<OrderResponse>` — the module's standard paginated-list envelope

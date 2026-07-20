@@ -2,6 +2,7 @@ io.github.ankushtripathi.common.observability.config.ObservabilityWebAutoConfigu
 io.github.ankushtripathi.common.observability.config.ObservabilityAsyncAutoConfiguration
 io.github.ankushtripathi.common.exception.config.ExceptionHandlingAutoConfiguration
 io.github.ankushtripathi.common.security.config.SecurityContextAutoConfiguration
+io.github.ankushtripathi.common.security.authorization.config.AuthorizationAutoConfiguration
 io.github.ankushtripathi.common.client.config.ClientAutoConfiguration
 io.github.ankushtripathi.common.contract.config.PaginationAutoConfiguration
 io.github.ankushtripathi.common.openapi.config.OpenApiAutoConfiguration
