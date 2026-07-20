@@ -282,14 +282,16 @@ customizer and don't want this one to also apply.
 
 ## 4. Security context
 
-**What it is.** A lightweight, best-effort JWT principal resolver. Read this carefully before
-using it for anything security-sensitive:
+**What it is.** A lightweight, best-effort JWT principal resolver, plus a separate, composable
+authorization gate built on top of it. Read this carefully before using either for anything
+security-sensitive:
 
 > **`SecurityContextFilter` is observability-only. It is never an authorization gate.** A missing,
 > unparseable, or unverifiable `Authorization` header simply means "no principal for this
 > request" — the filter chain always proceeds. It exists so you can log *who* made a request and
-> populate audit columns, not to protect endpoints. Put real authorization (Spring Security,
-> method security, etc.) in front of it if you need one.
+> populate audit columns, not to protect endpoints. **`AuthorizationInterceptor`
+> (below) is the real gate** — it's a separate piece that reads the principal this filter
+> resolved and actually rejects requests when configured to.
 
 ### How it works
 
@@ -372,6 +374,72 @@ class JpaConfig {
 calls) — not a placeholder for missing wiring. Copy this pattern into any new service; the
 library does **not** enable JPA auditing for you (see [Persistence auditing](#7-persistence-auditing)
 for why).
+
+### Real authorization: `AuthorizationInterceptor`
+
+`AuthorizationAutoConfiguration` registers `AuthorizationInterceptor` as a `HandlerInterceptor` in
+front of every controller. Unlike `SecurityContextFilter`, it actually rejects requests: `401`
+(`UnauthorizedException`) when no principal was resolved, `403` (`ForbiddenException`) when a
+principal was resolved but lacks a required role — both via the same `GlobalExceptionHandler`
+every other exception in this library flows through.
+
+Declare requirements per endpoint (method-level annotations win over class-level ones):
+
+```kotlin
+@RestController
+@RequestMapping("/api/widgets")
+class WidgetController(...) {
+  @RequireRoles("widget:admin")           // authenticated AND carries this role
+  @DeleteMapping("/{id}")
+  fun delete(@PathVariable id: UUID): ResponseEntity<Void> = ...
+
+  @Authenticated                          // any resolved principal, no role check
+  @GetMapping("/{id}")
+  fun get(@PathVariable id: UUID): WidgetResponse = ...
+
+  @PermitAll                              // explicitly public, overrides any default policy
+  @GetMapping("/healthz")
+  fun healthz(): String = "ok"
+}
+```
+
+`RequireRoles(vararg roles, matchAll = false)` accepts *any* of `roles` by default; set
+`matchAll = true` to require all of them.
+
+Endpoints carrying none of `@RequireRoles`/`@Authenticated`/`@PermitAll` fall back to
+`common.security.authorization.default-policy`:
+
+- **`permit_all` (default)** — behaves exactly as if the interceptor weren't there. Chosen as the
+  shipped default so adding this library to an existing service doesn't retroactively lock down
+  every endpoint it never annotated; annotate the endpoints that need protection.
+- **`authenticated`** — every unannotated endpoint requires a resolved principal.
+- **`deny_all`** — every unannotated endpoint is rejected; every reachable endpoint must be
+  explicitly annotated. The strictest option — best for a service being hardened from scratch.
+
+Two path-based lists apply *before* annotations and the default policy, for handlers this
+interceptor can't annotate directly — actuator's endpoints are backed by synthetic handler
+methods that carry no application annotations, so their access decision has to be path-based:
+
+```yaml
+common:
+  security:
+    authorization:
+      enabled: true
+      default-policy: permit_all
+      permit-paths: ["/actuator/health", "/actuator/health/**", "/actuator/info"]  # open
+      authenticated-paths: ["/actuator/**"]                                       # needs a principal
+```
+
+With those defaults, `/actuator/health` and `/actuator/info` stay open (orchestrators need to
+probe them without a token) while every other actuator endpoint (e.g. `/actuator/metrics`)
+requires a resolved principal — an explicit decision, not an inherited default.
+
+**Independently toggleable from `common.security.enabled`.** Turning off security-context
+resolution (`common.security.enabled: false`) doesn't turn off this interceptor — it just means
+`CurrentPrincipalAccessor.current()` is always `null`, so anything requiring authentication here
+will always reject. Services that intentionally skip both (e.g. fully internal, mesh-authenticated
+services) should also set `common.security.authorization.enabled: false`, or keep
+`default-policy: permit_all` with no annotated endpoints.
 
 ---
 
@@ -657,6 +725,10 @@ turned into a 400 `ErrorResponse` with per-field messages in `details` — no ex
 | `common.security.verification-mode` | `jwks` | `jwks` (verify signature locally) or `gateway` (trust upstream) |
 | `common.security.jwk-set-uri` | `null` | JWKS endpoint; required when `verification-mode: jwks` |
 | `common.security.roles-claim` | `roles` | JWT claim name to read roles from |
+| `common.security.authorization.enabled` | `true` | Enable `AuthorizationInterceptor` (independent of `common.security.enabled`) |
+| `common.security.authorization.default-policy` | `permit_all` | `permit_all`, `authenticated`, or `deny_all` for unannotated endpoints |
+| `common.security.authorization.permit-paths` | `[/actuator/health, /actuator/health/**, /actuator/info]` | Paths that bypass the gate entirely |
+| `common.security.authorization.authenticated-paths` | `[/actuator/**]` | Paths that require a principal regardless of annotations/default-policy |
 | `common.contract.pagination.max-page-size` | `100` | Max page size accepted on any `Pageable` param |
 
 `ObservabilityAsyncAutoConfiguration`, `SecurityContextAutoConfiguration`, and

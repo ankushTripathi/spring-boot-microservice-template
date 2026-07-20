@@ -96,11 +96,13 @@ class WidgetCrudE2ETest : BaseIntegrationTest() {
             .execute()
         capture("widgetId", created.body<WidgetResponse>().id)
       }
-      whenCalling("it is deleted") {
+      whenCalling("it is deleted by a user with the widget:admin role") {
         val id = recall<UUID>("widgetId")
         capture(
           "deleteResponse",
-          api.delete("/api/widgets/{id}", id).asUser("alice").execute(),
+          api.delete("/api/widgets/{id}", id)
+            .asUser("alice", roles = setOf("widget:admin"))
+            .execute(),
         )
       }
       then("the delete succeeds and the widget is gone") {
